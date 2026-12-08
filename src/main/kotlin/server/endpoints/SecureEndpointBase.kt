@@ -18,7 +18,7 @@ abstract class SecureEndpointBase(endpoint: String) : EndpointModel(endpoint) {
         private const val BEARER_KEYWORD = "Bearer "
     }
 
-    override suspend fun call(context: RoutingContext) = try {
+    override suspend fun call(context: RoutingContext): Unit = try {
         with(context) {
             val authToken = EnvironmentVariables.Authentication.AuthToken.value
                 ?: // If there's no defined auth token. Disable all secure endpoints.
