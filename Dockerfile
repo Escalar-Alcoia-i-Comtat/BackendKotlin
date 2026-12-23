@@ -7,11 +7,14 @@ WORKDIR /home/gradle/src
 # and boot JAR by default.
 RUN ./gradlew buildFatJar --no-daemon
 
-FROM amazoncorretto:21-alpine AS runtime
+# Not Alpine: the native WebP library needs glibc, and crashes the whole server with musl when resizing images
+FROM eclipse-temurin:21-jre-noble AS runtime
 EXPOSE 8080:8080
-RUN apk add curl
-# Font support for drawing text when rendering topos. The fonts used are bundled; DejaVu is only a fallback
-RUN apk add fontconfig ttf-dejavu
+# curl is used by the healthcheck. Font support is for drawing text when rendering topos: the fonts used are bundled,
+# DejaVu is only a fallback
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl fontconfig fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
 RUN mkdir /app
 COPY --from=build /home/gradle/src/build/libs/*.jar /app/escalaralcoiaicomtat.jar
 ENTRYPOINT ["java","-jar","/app/escalaralcoiaicomtat.jar"]
