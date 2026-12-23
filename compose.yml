@@ -13,6 +13,9 @@ services:
       DATABASE_PASSWORD: "change-me!"
       # -- Configure Secure Endpoints
       AUTH_TOKEN: "token"
+      # -- Verification of the clients of protected endpoints
+      # FIREBASE_PROJECT_NUMBER: Android and iOS apps (App Check)
+      # TURNSTILE_SECRET: web app (Cloudflare Turnstile)
       # -- Enable Importer
       ENABLE_IMPORTER: "true"
       # -- Configure Crowdin

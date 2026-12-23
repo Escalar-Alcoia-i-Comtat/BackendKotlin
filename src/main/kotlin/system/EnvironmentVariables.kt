@@ -17,6 +17,17 @@ object EnvironmentVariables {
     }
 
     @KoverIgnore
+    object Security {
+        /** The number of the Firebase project, for verifying the App Check tokens of the Android and iOS apps. */
+        @KoverIgnore
+        data object FirebaseProjectNumber : EnvironmentVariable("FIREBASE_PROJECT_NUMBER")
+
+        /** The secret key of the Cloudflare Turnstile widget of the web app. */
+        @KoverIgnore
+        data object TurnstileSecret : EnvironmentVariable("TURNSTILE_SECRET")
+    }
+
+    @KoverIgnore
     object Database {
         /**
          * This variable represents the URL of the database connection.
