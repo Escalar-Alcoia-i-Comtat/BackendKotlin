@@ -8,6 +8,8 @@ on:
       - "src/**"
       - "gradle/**"
       - "*.kts"
+      - "Dockerfile"
+      - ".github/workflows/build.yml"
   release:
     types:
       - released
