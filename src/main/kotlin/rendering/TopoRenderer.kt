@@ -26,6 +26,7 @@ import java.io.File
 import java.time.Instant
 import java.time.Year
 import java.util.UUID
+import kotlin.math.abs
 import kotlin.math.hypot
 import javax.imageio.ImageIO
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +57,7 @@ object TopoRenderer {
     private const val BADGE_PADDING = 0.004
     private const val BADGE_RING = 0.0015
     private const val CURVE_STEPS = 16
+    private const val ASPECT_RATIO_TOLERANCE = 0.01
 
     private val White = Color(0xFFFFFF)
     private val Dark = Color(0x1E1C20)
@@ -103,6 +105,29 @@ object TopoRenderer {
         if (string.length == 1) string += 'º'
         return string.lowercase()
     }
+
+    /**
+     * Whether [background] has the proportions [topo] was drawn for. Coordinates are relative, so the background may
+     * have been resized, but a different aspect ratio would distort the drawing.
+     */
+    fun matchesBackground(topo: Topo, background: BufferedImage): Boolean {
+        val expected = topo.imageWidth.toDouble() / topo.imageHeight
+        val actual = background.width.toDouble() / background.height
+        return abs(actual / expected - 1) <= ASPECT_RATIO_TOLERANCE
+    }
+
+    /** The data of the routes of [sector], by path ID. **Must be in a transaction.** */
+    fun routesOf(sector: Sector): Map<Int, RouteInfo> = Path.find { Paths.sector eq sector.id }
+        .associate { it.id.value to RouteInfo(it.sketchId, it.grade, it.aidGrade) }
+
+    /** Draws [topo] on top of [background], and stores the result in a new file of the images directory. */
+    suspend fun renderToFile(topo: Topo, background: BufferedImage, routes: Map<Int, RouteInfo>): File =
+        withContext(Dispatchers.IO) {
+            val rendered = render(topo, background, routes)
+            val target = File(Storage.ImagesDir, "${UUID.randomUUID()}.webp")
+            if (!ImageIO.write(rendered, "webp", target)) error("No image writer available for webp")
+            target
+        }
 
     /**
      * Draws [topo] on top of [background].
@@ -381,19 +406,14 @@ object TopoRenderer {
             val sector = Sector.findById(sectorId) ?: return@query null
             val topo = sector.topo ?: return@query null
             val background = sector.topoImage ?: return@query null
-            val routes = Path.find { Paths.sector eq sector.id }
-                .associate { it.id.value to RouteInfo(it.sketchId, it.grade, it.aidGrade) }
-            Triple(topo, background, routes)
+            Triple(topo, background, routesOf(sector))
         } ?: return false
         val (topo, backgroundFile, routes) = input
 
-        val file = withContext(Dispatchers.IO) {
-            val background = ImageIO.read(backgroundFile) ?: error("Could not read topo background $backgroundFile")
-            val rendered = render(topo, background, routes)
-            val target = File(Storage.ImagesDir, "${UUID.randomUUID()}.webp")
-            if (!ImageIO.write(rendered, "webp", target)) error("No image writer available for webp")
-            target
+        val background = withContext(Dispatchers.IO) {
+            ImageIO.read(backgroundFile) ?: error("Could not read topo background $backgroundFile")
         }
+        val file = renderToFile(topo, background, routes)
 
         ServerDatabase.instance.query {
             val sector = Sector.findById(sectorId) ?: return@query

@@ -19,6 +19,9 @@ import io.ktor.server.util.getValue
 import kotlinx.serialization.builtins.ListSerializer
 import java.io.File
 import java.time.Instant
+import javax.imageio.ImageIO
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import rendering.TopoRenderer
 import server.endpoints.SecureEndpointBase
 import server.error.Error
@@ -111,11 +114,8 @@ object PatchSectorEndpoint : SecureEndpointBase("/sector/{sectorId}") {
             },
             forEachFileItem = { partData ->
                 when (partData.name) {
+                    // Previous files are only deleted once the whole request has been accepted
                     "image" -> {
-                        if (sector.image.exists() && !sector.image.delete()) {
-                            error = Errors.CouldNotOverride
-                            return@receiveMultipart
-                        }
                         imageFile = partData.save(Storage.ImagesDir)
                     }
                     "topoImage" -> {
@@ -133,10 +133,6 @@ object PatchSectorEndpoint : SecureEndpointBase("/sector/{sectorId}") {
                                 // If the size is 0, delete the gpx file
                                 deleteGpx = true
                             } else {
-                                if (sector.gpx?.exists() == true && sector.gpx?.delete() != true) {
-                                    error = Errors.CouldNotOverride
-                                    return@receiveMultipart
-                                }
                                 gpxFile = partData.save(Storage.TracksDir)
                             }
                         }
@@ -144,17 +140,19 @@ object PatchSectorEndpoint : SecureEndpointBase("/sector/{sectorId}") {
                 }
             }
         )
-        if (error != null) {
-            return respondFailure(error)
+        // Deletes the files received in this request, since nothing will reference them
+        fun reject(reason: Error): Error {
+            listOfNotNull(imageFile, gpxFile, topoImageFile).forEach { it.delete() }
+            return reason
         }
 
-        if (invalidFile) return respondFailure(Errors.InvalidFileType)
+        error?.let { return respondFailure(reject(it)) }
+
+        if (invalidFile) return respondFailure(reject(Errors.InvalidFileType))
 
         // A plain image replaces a rendered topo, so both can't be sent together
-        if (imageFile != null && (topo != null || topoImageFile != null)) return respondFailure(Errors.Conflict)
-        // A topo needs a background to be rendered on
-        if (topo != null && topoImageFile == null && ServerDatabase.instance.query { runCatching { sector.topoImage }.getOrNull() } == null) {
-            return respondFailure(Errors.MissingData)
+        if (imageFile != null && (topo != null || topoImageFile != null)) {
+            return respondFailure(reject(Errors.Conflict))
         }
 
         if (areAllNull(displayName, imageFile, gpxFile, kidsApt, point, sunTime, walkingTime, phoneSignalAvailability, weight, tracks, zone, topo, topoImageFile) &&
@@ -163,9 +161,41 @@ object PatchSectorEndpoint : SecureEndpointBase("/sector/{sectorId}") {
             return respondSuccess(httpStatusCode = HttpStatusCode.NoContent)
         }
 
-        if (deleteGpx) sector.gpx?.delete()
+        // Render the topo before storing anything, so that a failure leaves the sector untouched
+        var renderedFile: File? = null
+        if (!removeTopo && (topo != null || topoImageFile != null)) {
+            val (storedTopo, storedBackground, routes) = ServerDatabase.instance.query {
+                Triple(sector.topo, runCatching { sector.topoImage }.getOrNull(), TopoRenderer.routesOf(sector))
+            }
+            val newTopo = topo ?: storedTopo
+            // A topo needs a background to be rendered on
+            val backgroundFile = topoImageFile ?: storedBackground
+                ?: return respondFailure(reject(Errors.MissingData))
+            val background = withContext(Dispatchers.IO) {
+                runCatching { ImageIO.read(backgroundFile) }.getOrNull()
+            } ?: return respondFailure(reject(Errors.InvalidFileType))
+
+            if (newTopo != null) {
+                if (!TopoRenderer.matchesBackground(newTopo, background)) {
+                    return respondFailure(reject(Errors.InvalidData))
+                }
+                renderedFile = try {
+                    TopoRenderer.renderToFile(newTopo, background, routes)
+                } catch (e: Exception) {
+                    Logger.error("Could not render the topo of sector $sectorId", e)
+                    return respondFailure(reject(Errors.InvalidFileType))
+                }
+            }
+        }
+
+        // Files that are no longer referenced after the update
+        val obsoleteFiles = mutableListOf<File>()
 
         ServerDatabase.instance.query {
+            val previousImage = runCatching { sector.image }.getOrNull()
+            val previousBackground = runCatching { sector.topoImage }.getOrNull()
+            val previousGpx = runCatching { sector.gpx }.getOrNull()
+
             displayName?.let { sector.displayName = it }
             kidsApt?.let { sector.kidsApt = it }
             sunTime?.let { sector.sunTime = it }
@@ -176,39 +206,41 @@ object PatchSectorEndpoint : SecureEndpointBase("/sector/{sectorId}") {
             tracks?.let { sector.tracks = it }
             zone?.let { sector.zone = it }
 
-            imageFile?.let { sector.image = it }
-            gpxFile?.let { sector.gpx = it }
-
+            gpxFile?.let {
+                sector.gpx = it
+                previousGpx?.let(obsoleteFiles::add)
+            }
             topo?.let { sector.topo = it }
             topoImageFile?.let { newBackground ->
-                sector.topoImage?.takeIf { it != newBackground }?.delete()
                 sector.topoImage = newBackground
+                previousBackground?.takeIf { it != previousImage }?.let(obsoleteFiles::add)
+            }
+            (imageFile ?: renderedFile)?.let { newImage ->
+                sector.image = newImage
+                // Never delete the background, even if it was used as the image
+                previousImage?.takeIf { it != previousBackground }?.let(obsoleteFiles::add)
             }
             // Removing the topo, or uploading a plain image, stops rendering. The last rendered image is kept.
             if (removeTopo || imageFile != null) {
                 sector.topo = null
-                sector.topoImage?.delete()
+                runCatching { sector.topoImage }.getOrNull()?.let(obsoleteFiles::add)
                 sector.topoImage = null
             }
 
             if (removePoint) sector.point = null
             if (removeWalkingTime) sector.walkingTime = null
 
-            if (deleteGpx) sector.gpx = null
+            if (deleteGpx) {
+                sector.gpx = null
+                previousGpx?.let(obsoleteFiles::add)
+            }
 
             sector.timestamp = Instant.now()
         }
 
-        ServerDatabase.instance.query { LastUpdate.set() }
+        obsoleteFiles.forEach { it.delete() }
 
-        if (topo != null || topoImageFile != null) {
-            try {
-                TopoRenderer.renderSector(sectorId, notify = false)
-            } catch (e: Exception) {
-                Logger.error("Could not render the topo of sector $sectorId", e)
-                return respondFailure(Errors.InvalidFileType)
-            }
-        }
+        ServerDatabase.instance.query { LastUpdate.set() }
 
         Notifier.getInstance().notifyUpdated(EntityTypes.SECTOR, sectorId)
 
