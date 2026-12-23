@@ -25,6 +25,7 @@ import server.endpoints.delete.DeleteZoneEndpoint
 import server.endpoints.files.DownloadFileEndpoint
 import server.endpoints.files.RequestFileEndpoint
 import server.endpoints.files.RequestFilesEndpoint
+import server.endpoints.files.SectorImageEndpoint
 import server.endpoints.info.ServerInfoEndpoint
 import server.endpoints.patch.PatchAreaEndpoint
 import server.endpoints.patch.PatchPathEndpoint
@@ -37,6 +38,7 @@ import server.endpoints.query.SectorEndpoint
 import server.endpoints.query.SectorTopoEndpoint
 import server.endpoints.query.TreeEndpoint
 import server.endpoints.query.ZoneEndpoint
+import server.endpoints.session.WebSessionEndpoint
 import system.EnvironmentVariables
 
 /**
@@ -72,6 +74,8 @@ fun Application.configureEndpoints() {
 
         get(SectorEndpoint)
         get(SectorTopoEndpoint)
+        get(SectorImageEndpoint)
+        post(WebSessionEndpoint)
         post(NewSectorEndpoint)
         post(PatchSectorEndpoint)
         delete(DeleteSectorEndpoint)

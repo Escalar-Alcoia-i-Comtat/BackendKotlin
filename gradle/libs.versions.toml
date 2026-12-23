@@ -3,6 +3,8 @@ exposed = "1.6.2"
 firebase-admin = "9.12.0"
 h2 = "2.5.252"
 imageio-webp = "0.1.6"
+java-jwt = "4.6.2"
+jwks-rsa = "0.24.3"
 kotlin = "2.5.0"
 kotlinx-kover = "0.9.11"
 kotlin-serialization = "1.13.0"
@@ -15,6 +17,8 @@ sendgrid = "4.10.3"
 firebase-admin = { module = "com.google.firebase:firebase-admin", version.ref = "firebase-admin" }
 h2 = { module = "com.h2database:h2", version.ref = "h2" }
 imageio-webp = { module = "org.sejda.imageio:webp-imageio", version.ref = "imageio-webp" }
+java-jwt = { module = "com.auth0:java-jwt", version.ref = "java-jwt" }
+jwks-rsa = { module = "com.auth0:jwks-rsa", version.ref = "jwks-rsa" }
 kotlin-serializationJson = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlin-serialization" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 ktor-client-contentNegotiation = { module = "io.ktor:ktor-client-content-negotiation", version.ref = "ktor" }

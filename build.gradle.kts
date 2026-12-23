@@ -53,6 +53,10 @@ dependencies {
     // Firebase
     implementation(libs.firebase.admin)
 
+    // Verification of App Check tokens
+    implementation(libs.java.jwt)
+    implementation(libs.jwks.rsa)
+
     // For sending emails
     implementation(libs.sendgrid)
 
