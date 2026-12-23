@@ -26,6 +26,7 @@ import server.base.provide
 import server.error.Errors
 import server.response.query.TopoResponseData
 import server.response.update.UpdateResponseData
+import storage.Storage
 import utils.MimeTypes
 
 class TestSectorTopo : ApplicationTestBase() {
@@ -59,6 +60,17 @@ class TestSectorTopo : ApplicationTestBase() {
 
     private fun Topo.encode() = Topo.json.encodeToString(Topo.serializer(), this)
 
+    /** The sample topo, with the size of the `uixola.jpg` background. */
+    private fun sectorTopo(pathId: Int) = TopoSamples.sampleTopo(pathId).copy(imageWidth = 992, imageHeight = 1417)
+
+    private fun storedImages() = Storage.ImagesDir.list().orEmpty().toSet()
+
+    /** The files referenced by a sector, and all the stored images. */
+    private suspend fun stateOf(sectorId: Int) = ServerDatabase.instance.query {
+        val sector = Sector.findById(sectorId)!!
+        listOf(sector.topo, sector.image.name, sector.topoImage?.name, storedImages())
+    }
+
     /** Creates a sector with one path, and returns their IDs. */
     private suspend fun StubApplicationTestBuilder.sectorWithPath(): Pair<Int, Int> {
         val sectorId = assertNotNull(EntityTypes.SECTOR.provide(this))
@@ -74,12 +86,12 @@ class TestSectorTopo : ApplicationTestBase() {
         val (sectorId, pathId) = sectorWithPath()
         val oldImage = imageNameOf(sectorId)
 
-        patchSector(sectorId, topo = TopoSamples.sampleTopo(pathId).encode(), background = "/images/uixola.jpg")
+        patchSector(sectorId, topo = sectorTopo(pathId).encode(), background = "/images/uixola.jpg")
             .assertSuccess<UpdateResponseData<Sector>>()
 
         ServerDatabase.instance.query {
             val sector = Sector.findById(sectorId)!!
-            assertEquals(TopoSamples.sampleTopo(pathId), sector.topo)
+            assertEquals(sectorTopo(pathId), sector.topo)
             val background = assertNotNull(sector.topoImage)
             assertNotEquals(oldImage, sector.image.name)
             assertEquals("webp", sector.image.extension)
@@ -94,7 +106,7 @@ class TestSectorTopo : ApplicationTestBase() {
     @Test
     fun `test topo without background is rejected`() = test {
         val (sectorId, pathId) = sectorWithPath()
-        patchSector(sectorId, topo = TopoSamples.sampleTopo(pathId).encode()).assertFailure(Errors.MissingData)
+        patchSector(sectorId, topo = sectorTopo(pathId).encode()).assertFailure(Errors.MissingData)
     }
 
     @Test
@@ -112,7 +124,7 @@ class TestSectorTopo : ApplicationTestBase() {
         val (sectorId, pathId) = sectorWithPath()
         patchSector(
             sectorId,
-            topo = TopoSamples.sampleTopo(pathId).encode(),
+            topo = sectorTopo(pathId).encode(),
             background = "/images/uixola.jpg",
             image = "/images/desploms2.jpg"
         ).assertFailure(Errors.Conflict)
@@ -123,13 +135,13 @@ class TestSectorTopo : ApplicationTestBase() {
         val (sectorId, pathId) = sectorWithPath()
         get("/sector/$sectorId/topo").assertFailure(Errors.ObjectNotFound)
 
-        patchSector(sectorId, topo = TopoSamples.sampleTopo(pathId).encode(), background = "/images/uixola.jpg")
+        patchSector(sectorId, topo = sectorTopo(pathId).encode(), background = "/images/uixola.jpg")
             .assertSuccess<UpdateResponseData<Sector>>()
 
         val background = ServerDatabase.instance.query { Sector.findById(sectorId)!!.topoImage!!.nameWithoutExtension }
         get("/sector/$sectorId/topo").assertSuccess<TopoResponseData> { data ->
             assertNotNull(data)
-            assertEquals(TopoSamples.sampleTopo(pathId), data.topo)
+            assertEquals(sectorTopo(pathId), data.topo)
             assertEquals(background, data.topoImage)
         }
     }
@@ -137,7 +149,7 @@ class TestSectorTopo : ApplicationTestBase() {
     @Test
     fun `test changing a route re-renders the topo`() = test {
         val (sectorId, pathId) = sectorWithPath()
-        patchSector(sectorId, topo = TopoSamples.sampleTopo(pathId).encode(), background = "/images/uixola.jpg")
+        patchSector(sectorId, topo = sectorTopo(pathId).encode(), background = "/images/uixola.jpg")
             .assertSuccess<UpdateResponseData<Sector>>()
         val rendered = imageNameOf(sectorId)
 
@@ -154,7 +166,7 @@ class TestSectorTopo : ApplicationTestBase() {
     @Test
     fun `test uploading an image removes the topo`() = test {
         val (sectorId, pathId) = sectorWithPath()
-        patchSector(sectorId, topo = TopoSamples.sampleTopo(pathId).encode(), background = "/images/uixola.jpg")
+        patchSector(sectorId, topo = sectorTopo(pathId).encode(), background = "/images/uixola.jpg")
             .assertSuccess<UpdateResponseData<Sector>>()
 
         patchSector(sectorId, image = "/images/desploms2.jpg").assertSuccess<UpdateResponseData<Sector>>()
@@ -170,7 +182,7 @@ class TestSectorTopo : ApplicationTestBase() {
     @Test
     fun `test removing the topo keeps the rendered image`() = test {
         val (sectorId, pathId) = sectorWithPath()
-        patchSector(sectorId, topo = TopoSamples.sampleTopo(pathId).encode(), background = "/images/uixola.jpg")
+        patchSector(sectorId, topo = sectorTopo(pathId).encode(), background = "/images/uixola.jpg")
             .assertSuccess<UpdateResponseData<Sector>>()
         val rendered = imageNameOf(sectorId)
 
@@ -182,5 +194,56 @@ class TestSectorTopo : ApplicationTestBase() {
             assertNull(sector.topoImage)
             assertEquals(rendered, sector.image.name)
         }
+    }
+
+    @Test
+    fun `test rejected request keeps the current image`() = test {
+        val (sectorId, pathId) = sectorWithPath()
+        val state = stateOf(sectorId)
+
+        patchSector(
+            sectorId,
+            topo = sectorTopo(pathId).encode(),
+            background = "/images/uixola.jpg",
+            image = "/images/desploms2.jpg"
+        ).assertFailure(Errors.Conflict)
+
+        assertEquals(state, stateOf(sectorId))
+    }
+
+    @Test
+    fun `test unreadable background leaves the sector untouched`() = test {
+        val (sectorId, pathId) = sectorWithPath()
+        patchSector(sectorId, topo = sectorTopo(pathId).encode(), background = "/images/uixola.jpg")
+            .assertSuccess<UpdateResponseData<Sector>>()
+        val state = stateOf(sectorId)
+
+        // A font is not an image
+        patchSector(sectorId, background = "/fonts/WorkSans-Regular.ttf").assertFailure(Errors.InvalidFileType)
+
+        assertEquals(state, stateOf(sectorId))
+    }
+
+    @Test
+    fun `test background with other proportions is rejected`() = test {
+        val (sectorId, pathId) = sectorWithPath()
+        val state = stateOf(sectorId)
+
+        patchSector(sectorId, topo = TopoSamples.sampleTopo(pathId).encode(), background = "/images/uixola.jpg")
+            .assertFailure(Errors.InvalidData)
+
+        assertEquals(state, stateOf(sectorId))
+    }
+
+    @Test
+    fun `test replacing the background deletes the previous files`() = test {
+        val (sectorId, pathId) = sectorWithPath()
+        patchSector(sectorId, topo = sectorTopo(pathId).encode(), background = "/images/uixola.jpg")
+            .assertSuccess<UpdateResponseData<Sector>>()
+        val count = storedImages().size
+
+        patchSector(sectorId, background = "/images/uixola.jpg").assertSuccess<UpdateResponseData<Sector>>()
+
+        assertEquals(count, storedImages().size)
     }
 }
