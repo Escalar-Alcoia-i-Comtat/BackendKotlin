@@ -1,7 +1,7 @@
 [versions]
 exposed = "1.6.2"
 firebase-admin = "9.12.0"
-h2 = "2.5.252"
+h2 = "2.6.260"
 imageio-webp = "0.1.6"
 java-jwt = "4.6.2"
 jwks-rsa = "0.24.3"
