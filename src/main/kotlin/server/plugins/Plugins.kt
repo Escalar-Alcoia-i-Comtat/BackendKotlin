@@ -7,6 +7,7 @@ import io.ktor.server.application.install
 import io.ktor.server.plugins.cachingheaders.CachingHeaders
 import io.ktor.server.plugins.conditionalheaders.ConditionalHeaders
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.plugins.ratelimit.RateLimit
 import io.ktor.server.plugins.statuspages.StatusPages
 
 /**
@@ -21,5 +22,6 @@ fun Application.installPlugins() {
     install(CachingHeaders) { configure() }
     install(ConditionalHeaders) { configure() }
     install(ContentNegotiation) { json(Json) }
+    install(RateLimit) { configureRateLimits() }
     install(StatusPages) { configureStatusPages() }
 }

@@ -4,7 +4,7 @@ import Logger
 import io.ktor.http.content.PartData
 import io.ktor.http.content.forEachPart
 import io.ktor.server.request.receiveMultipart
-import io.ktor.server.routing.Routing
+import io.ktor.server.routing.Route
 import io.ktor.server.routing.RoutingContext
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
@@ -13,13 +13,13 @@ import io.ktor.server.routing.post
 
 abstract class EndpointModel(val endpoint: String) {
     companion object {
-        fun Routing.delete(endpoint: EndpointModel) = delete(endpoint.endpoint) { endpoint.call(this) }
+        fun Route.delete(endpoint: EndpointModel) = delete(endpoint.endpoint) { endpoint.call(this) }
 
-        fun Routing.get(endpoint: EndpointModel) = get(endpoint.endpoint) { endpoint.call(this) }
+        fun Route.get(endpoint: EndpointModel) = get(endpoint.endpoint) { endpoint.call(this) }
 
-        fun Routing.patch(endpoint: EndpointModel) = patch(endpoint.endpoint) { endpoint.call(this) }
+        fun Route.patch(endpoint: EndpointModel) = patch(endpoint.endpoint) { endpoint.call(this) }
 
-        fun Routing.post(endpoint: EndpointModel) = post(endpoint.endpoint) { endpoint.call(this) }
+        fun Route.post(endpoint: EndpointModel) = post(endpoint.endpoint) { endpoint.call(this) }
     }
 
     protected val rawMultipartFormItems = mutableMapOf<String, Any>()
