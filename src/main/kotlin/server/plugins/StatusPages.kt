@@ -9,6 +9,10 @@ fun StatusPagesConfig.configureStatusPages() {
     exception<Throwable> { call, cause ->
         call.respondFailure(cause)
     }
+    status(HttpStatusCode.TooManyRequests) { call, _ ->
+        reportRateLimited(call)
+        call.respondFailure(Errors.TooManyRequests)
+    }
     status(HttpStatusCode.NotFound) { call, _ ->
         call.respondFailure(Errors.EndpointNotFound)
     }

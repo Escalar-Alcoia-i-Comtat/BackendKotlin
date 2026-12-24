@@ -26,6 +26,8 @@ object Errors {
     val AuthenticationInvalid = Error(32, "Authentication requires a Bearer token", HttpStatusCode.MethodNotAllowed)
     val AuthenticationFailed = Error(33, "Authentication token is not valid", HttpStatusCode.Forbidden)
 
+    val TooManyRequests = Error(34, "Too many requests, try again later", HttpStatusCode.TooManyRequests)
+
     val DatabaseNotEmpty = Error(40, "Database must be empty", HttpStatusCode.PreconditionFailed)
     val NotRunning = Error(41, "Not running", HttpStatusCode.PreconditionFailed)
 

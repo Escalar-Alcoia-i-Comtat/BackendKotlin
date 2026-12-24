@@ -25,6 +25,14 @@ object EnvironmentVariables {
         /** The secret key of the Cloudflare Turnstile widget of the web app. */
         @KoverIgnore
         data object TurnstileSecret : EnvironmentVariable("TURNSTILE_SECRET")
+
+        /** How many requests each client can make per minute. */
+        @KoverIgnore
+        data object RateLimitRequests : EnvironmentVariable("RATE_LIMIT_REQUESTS")
+
+        /** How many sector images each client can request per minute. */
+        @KoverIgnore
+        data object RateLimitImages : EnvironmentVariable("RATE_LIMIT_IMAGES")
     }
 
     @KoverIgnore

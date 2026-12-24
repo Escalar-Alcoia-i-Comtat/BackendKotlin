@@ -2,6 +2,7 @@ package server.plugins
 
 import Logger
 import io.ktor.server.application.Application
+import io.ktor.server.plugins.ratelimit.rateLimit
 import io.ktor.server.routing.routing
 import server.endpoints.EndpointModel.Companion.delete
 import server.endpoints.EndpointModel.Companion.get
@@ -74,8 +75,8 @@ fun Application.configureEndpoints() {
 
         get(SectorEndpoint)
         get(SectorTopoEndpoint)
-        get(SectorImageEndpoint)
-        post(WebSessionEndpoint)
+        rateLimit(SectorImagesRateLimit) { get(SectorImageEndpoint) }
+        rateLimit(WebSessionsRateLimit) { post(WebSessionEndpoint) }
         post(NewSectorEndpoint)
         post(PatchSectorEndpoint)
         delete(DeleteSectorEndpoint)
